@@ -55,6 +55,8 @@ export class TrackNotFoundError extends Error {
   code = "TRACK_NOT_FOUND";
   constructor(query: string) {
     super(`Track not found: ${query}`);
+    // tsconfig has no target (ES5 output): restore the prototype chain
+    Object.setPrototypeOf(this, new.target.prototype);
     this.name = "TrackNotFoundError";
   }
 }
@@ -67,6 +69,9 @@ export class ApiError extends Error {
     message: string
   ) {
     super(message);
+    // tsconfig has no target (ES5 output): without this, `instanceof ApiError`
+    // is false and `toReply` is missing in the packaged/webpack build.
+    Object.setPrototypeOf(this, new.target.prototype);
     this.name = "ApiError";
   }
 

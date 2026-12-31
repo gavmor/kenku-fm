@@ -2,6 +2,7 @@ import { ipcMain, BrowserWindow, webContents } from "electron";
 import Fastify, { FastifyInstance } from "fastify";
 import { registerRemote } from "../remote";
 import type { TabletopAudioSource } from "../remote/tabletopaudio/types";
+import { getRemoteTabletopAudioSource } from "../tabletopaudio";
 
 declare const PLAYER_WINDOW_WEBPACK_ENTRY: string;
 declare const PLAYER_WINDOW_PRELOAD_WEBPACK_ENTRY: string;
@@ -18,6 +19,8 @@ export class PlayerManager {
     process.env.KENKU_FM_REMOTE_TOKEN || undefined;
 
   constructor() {
+    // Attach the real TabletopAudio source so /v1/tabletopaudio/* does not 503
+    this.tabletopAudio = getRemoteTabletopAudioSource(this);
     ipcMain.on("PLAYER_GET_URL", this._handleGetURL);
     ipcMain.on("PLAYER_GET_PRELOAD_URL", this._handleGetPreloadURL);
     ipcMain.on("PLAYER_REGISTER_VIEW", this._handleRegisterView);

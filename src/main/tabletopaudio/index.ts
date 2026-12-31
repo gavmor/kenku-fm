@@ -1,4 +1,5 @@
-import { PlayerManager } from "../managers/PlayerManager";
+import type { PlayerManager } from "../managers/PlayerManager";
+import type { TabletopAudioSource } from "../remote/tabletopaudio/types";
 import { PlayerManagerSink } from "./PlayerManagerSink";
 import { isStreamRefererPermitted } from "./permission";
 import { TabletopAudio } from "./service";
@@ -23,4 +24,22 @@ export function getTabletopAudio(manager: PlayerManager): TabletopAudio {
     });
   }
   return instance;
+}
+
+/**
+ * Adapts the shared source to the narrow interface the remote API expects
+ * (`TabletopAudioSource`): same calls, but `setVolume` resolves with nothing.
+ */
+export function getRemoteTabletopAudioSource(
+  manager: PlayerManager
+): TabletopAudioSource {
+  const tta = getTabletopAudio(manager);
+  return {
+    listTracks: () => tta.listTracks(),
+    playTrack: (idOrName) => tta.playTrack(idOrName),
+    stop: () => tta.stop(),
+    setVolume: async (volume) => {
+      await tta.setVolume(volume);
+    },
+  };
 }

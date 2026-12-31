@@ -36,5 +36,5 @@ Tracks are CC BY-NC-ND 4.0. Play them unmodified (the player's 1 s crossfade and
 ## Not done / known gaps
 
 - `tags` and `description` are empty: the SongList carries only title and file. Filling them needs a parser for the home-page HTML cards, which should be written against a home-page fixture recorded by a human (the site's robots.txt disallows AI crawlers).
-- No REST/MCP routes yet; they call the functions above.
-- Not exercised in a running Electron app (no display on the build host). Verified: unit tests, `tsc`, and the parser against the full recorded 538-entry script.
+- REST/WebSocket routes and the MCP server exist (README); the source is attached to the remote API by `PlayerManager`. Exercised in a running dev build: see [demo-run.md](demo-run.md).
+- Not exercised against the real CDN (needs the owner's permission, see above) or in a packaged build. Verified: unit tests, `tsc`, the parser against the full recorded 538-entry script, and the live run.

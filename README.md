@@ -54,6 +54,27 @@ If you wish to add protected media playback support follow the build steps from 
 
 The stream deck plugin can be found [here](https://github.com/owlbear-rodeo/kenku-fm-stream-deck).
 
+## TabletopAudio
+
+Kenku FM can stream the free 10-minute ambiences from [Tabletop Audio](https://tabletopaudio.com) through its normal playlist player, and control them over HTTP, WebSocket and MCP. Nothing is downloaded, bundled or stored: the player gets a plain `https://sounds.tabletopaudio.com/<n>_<Title>.mp3` URL, as it does for any URL track.
+
+- **Source** (`src/main/tabletopaudio/`): reads the site's own track list (home page → versioned player script → its `SongList` literal; the script is parsed, never executed), caches it in memory for 24 h, resolves ids (`tta:538`, `song_538`, `538`) and names (exact, prefix, all-words, typo-tolerant; ambiguity is an error, not a guess) and plays through the player view. Details and error codes: [docs/tabletopaudio.md](docs/tabletopaudio.md). Recon notes on the site and the upstream codebase: [docs/tabletopaudio-notes.md](docs/tabletopaudio-notes.md). Design of the voice-driven use case: [docs/rfc/0001-voice-tabletopaudio.md](docs/rfc/0001-voice-tabletopaudio.md).
+- **Remote API and MCP server**: next two sections.
+- **Live run**: [docs/demo-run.md](docs/demo-run.md) is a transcript of the app listing tracks, playing one, switching to another, changing volume and stopping, over HTTP and through the MCP server. Read its "What is real and what is not" before relying on it: the mp3 bytes came from a local stand-in, not the real CDN.
+
+### Terms of use and attribution (read before enabling)
+
+From tabletopaudio.com's [about page](https://tabletopaudio.com/about.html) and `robots.txt`, as checked on 2026-12-30 (they can change; the site is the authority):
+
+- **License.** The 10-minute ambiences are CC BY-NC-ND 4.0: attribution, **non-commercial**, **no derivatives**. Play files unmodified. Kenku's crossfade and volume are playback-time only; never re-encode, trim, loop-splice, redistribute, cache to disk or bundle the audio.
+- **Attribution.** Tracks from this source are titled `<name> · Tabletop Audio`; link to https://tabletopaudio.com wherever you present them.
+- **Streaming to an audience.** The site says monetized video/stream use of the ambiences needs a conversation about licensing (a Patreon subscription can serve as a commercial license). Kenku users who broadcast to a monetized Discord/Twitch should read the site's terms first.
+- **Out of scope.** SoundPad sounds ("not for use outside tabletopaudio.com") and Patreon-only/alternate versions (time-limited signed links) are not touched.
+- **robots.txt.** Disallows many AI crawlers (ClaudeBot, anthropic-ai, GPTBot, CCBot, …). The source makes one catalog fetch per 24 h at the user's request with a descriptive User-Agent; do not turn it into a bulk crawler, and do not have an automated AI agent crawl the site.
+- **Hot-link protection.** `sounds.tabletopaudio.com` answers 403 unless the request carries `Referer: https://tabletopaudio.com/`. Sending that Referer works around an access control the site owner set up, and the terms do not address third-party apps, so it is **off by default**: `play` fails (`STREAM_NOT_PERMITTED`, HTTP 502) while listing still works. Get permission from gm@tabletopaudio.com first; then start Kenku FM with `KENKU_TABLETOPAUDIO_REFERER_OK=1`. The Referer is added only to https requests for `sounds.tabletopaudio.com`.
+
+Not guaranteed: no rate limits are published, and the site's markup and player script can change, in which case the catalog fetch fails with a clear `CATALOG_FORMAT_CHANGED` error rather than playing the wrong thing. `tags` and `description` are empty today (the `SongList` carries only title and file).
+
 ## TabletopAudio Remote API
 
 The remote HTTP API (Settings → Remote, default `http://127.0.0.1:3333`) has TabletopAudio track control under `/v1/tabletopaudio`, plus a WebSocket on the same port. Source: `src/main/remote/tabletopaudio/`. Run the tests with `yarn test`.
