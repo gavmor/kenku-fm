@@ -4,10 +4,9 @@ Survey date: 2026-12-30 (site state as observed that day). Upstream commit surve
 
 ## 0. Fork status
 
-- Target fork: **https://github.com/gavmor/kenku-fm** (parent `owlbear-rodeo/kenku-fm`).
-- **NOT YET VERIFIED / CREATED.** The `gh` CLI in the worker environment hangs on every authenticated call (`gh api user` times out; `gh auth status` reports the token for `gavmor` as invalid). SSH auth to GitHub works (`ssh -T git@github.com` → "Hi gavmor!"), but SSH cannot create a fork. This note was written against a plain clone of upstream. Once `gh auth login` is fixed, run:
-  `gh repo fork owlbear-rodeo/kenku-fm --clone=false && gh repo view gavmor/kenku-fm --json isFork,parent`
-  then repoint `origin` at the fork and push this commit.
+- Fork: **https://github.com/gavmor/kenku-fm** (parent `owlbear-rodeo/kenku-fm`).
+- Created with `gh repo fork owlbear-rodeo/kenku-fm --clone=false` and verified with `gh repo view gavmor/kenku-fm --json isFork,parent`, which returned `isFork: true` and parent `owlbear-rodeo/kenku-fm`. It is a real GitHub fork, not a pushed copy.
+- This notes commit was written against a clone of upstream `main` (`dd534f1`). `origin` was re-pointed at the fork before pushing.
 
 ## 1. Build / run
 
@@ -145,6 +144,5 @@ Kenku already plays any website by capturing the tab's audio (`BrowserViewManage
 - Add a push channel if "event/state broadcasting" is wanted: `@fastify/websocket` (not a dependency yet; `ws` is) fed from the player's Redux store via a new `PLAYER_REMOTE_STATE_EVENT` channel added to `src/player/preload.ts` `validChannels`, emitted from a store subscriber in `src/player/app/store.ts`.
 
 ## 6. Open items
-1. Fix `gh` auth, create the real fork, push this commit (see §0).
-2. Run `yarn start` on a machine with a display to confirm the dev app runs (install + typecheck verified only).
-3. Decide A vs B; if A, email gm@tabletopaudio.com first.
+1. Run `yarn start` on a machine with a display to confirm the dev app runs (install + typecheck verified only).
+2. Decide A vs B; if A, email gm@tabletopaudio.com first.
