@@ -54,42 +54,92 @@ If you wish to add protected media playback support follow the build steps from 
 
 The stream deck plugin can be found [here](https://github.com/owlbear-rodeo/kenku-fm-stream-deck).
 
-## TabletopAudio Remote API
+## TabletopAudio Remote API & MCP Server
 
-The remote HTTP API (Settings → Remote, default `http://127.0.0.1:3333`) has TabletopAudio track control under `/v1/tabletopaudio`, plus a WebSocket on the same port. Source: `src/main/remote/tabletopaudio/`. Run the tests with `yarn test`.
+The remote HTTP API (Settings → Remote, default `http://127.0.0.1:3333`, or start headless with `KENKU_FM_REMOTE_AUTOSTART=1`) exposes TabletopAudio catalog and playback control over REST (`/v1/tabletopaudio/*`, `PUT /v1/play/url`), WebSocket (`/v1/tabletopaudio/ws`), and a Streamable HTTP MCP server (`/mcp`) on the same Fastify instance. Source: `src/main/tabletopaudio/`, `src/main/remote/tabletopaudio/`, `src/main/remote/mcp/`. Run the tests with `yarn test`.
+
+### TabletopAudio Terms of Use & Attribution
+
+Survey details: [`docs/tabletopaudio-notes.md`](./docs/tabletopaudio-notes.md) and [`docs/tabletopaudio.md`](./docs/tabletopaudio.md).
+
+- **License (10-minute ambiences):** All 10-minute ambiences on [tabletopaudio.com](https://tabletopaudio.com) are licensed under [Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 (CC BY-NC-ND 4.0)](https://creativecommons.org/licenses/by-nc-nd/4.0/).
+  - **Attribution:** Always credit **Tabletop Audio** (`https://tabletopaudio.com`). Kenku FM formats TabletopAudio track titles as `<name> · Tabletop Audio`.
+  - **Non-commercial:** Personal, non-commercial tabletop and Discord/Twitch streams are permitted with attribution. Monetized channels require a Patreon subscription or licensing arrangement per Tabletop Audio's terms (`https://tabletopaudio.com/about.html`).
+  - **No derivatives / no caching:** Audio is streamed directly at playback time and never re-encoded, bundled, cached to disk, or redistributed.
+- **Excluded content:** SoundPad sounds (*"not meant to be downloaded and are not for use outside tabletopaudio.com"*) and Patreon session-gated alternate versions are excluded.
+- **Hot-link protection (off by default):** While the terms do not explicitly prohibit third-party apps from streaming the 10-minute ambiences, `sounds.tabletopaudio.com` returns `403` unless the request carries `Referer: https://tabletopaudio.com/`. Kenku FM **does not** work around this access control by default: `play_track` and `POST /v1/tabletopaudio/play` refuse with `403 Forbidden` (`STREAM_NOT_PERMITTED`) until an operator obtains permission from `gm@tabletopaudio.com` and explicitly starts Kenku FM with `KENKU_TABLETOPAUDIO_REFERER_OK=1`. Catalog browsing (`GET /v1/tabletopaudio/tracks`, `tabletop_search`) works without it. As a ToS-clean alternative that requires no `Referer` header rule, open `https://tabletopaudio.com` directly in a Kenku FM browser tab (Kenku captures tab audio natively).
+
+### REST Endpoints
 
 Types: `Track = {id, name, description?, tags?, url?}` · `State = {playing: boolean, volume: number /* 0-1 */, track: Track | null}`.
 
 | Method & path | Body / query | Success | Errors |
 |---|---|---|---|
-| `GET /tracks` | `?q=<text>&limit=<n>` (`q` searches id, name, description, tags; case-insensitive) | `200 {tracks: Track[], total}` | 400 bad `limit`, 502, 503 |
-| `POST /play` | `{"id": "song_538"}` or `{"name": "Wildwood Clan"}` | `200 State` | 400 neither given, **404 unknown track**, 502, 503 |
-| `POST /stop` | – | `200 State` (`playing: false`, `track: null`) | 502, 503 |
-| `GET /volume` | – | `200 {volume}` | 503 |
-| `PUT` or `POST /volume` | `{"volume": 0.5}` (0-1, same scale as `/v1/playlist/playback/volume`; out of range → 400, not clamped) | `200 {volume}` | 400, 502, 503 |
-| `GET /state` | – | `200 State` (now playing) | 503 |
+| `GET /v1/tabletopaudio/tracks` | `?q=<text>&limit=<n>` (`q` searches id, name, description, tags; case-insensitive) | `200 {tracks: Track[], total}` | 400 bad `limit`, 502, 503 |
+| `POST /v1/tabletopaudio/play` | `{"id": "tta:538"}` or `{"name": "Wildwood Clan"}` | `200 State` | 400 neither given, **403 Referer not opted in**, **404 unknown track**, 409 ambiguous, 502, 503 |
+| `PUT /v1/play/url` (or `POST /v1/tabletopaudio/play-url`) | `{"url": "https://...", "title": "..."}` (`https://` only by default) | `200 State` | 400 invalid/non-https URL, 403 TabletopAudio host without opt-in, 503 |
+| `POST /v1/tabletopaudio/stop` | – | `200 State` (`playing: false`, `track: null`) | 502, 503 |
+| `GET /v1/tabletopaudio/volume` | – | `200 {volume}` | 503 |
+| `PUT` or `POST /v1/tabletopaudio/volume` | `{"volume": 0.5}` (0-1, same scale as `/v1/playlist/playback/volume`; out of range → 400, not clamped) | `200 {volume}` | 400, 502, 503 |
+| `GET /v1/tabletopaudio/state` | – | `200 State` (now playing) | 503 |
 
-Errors use the existing shape `{statusCode, error, message}`. `503` means no TabletopAudio source is attached; `502` means the source failed (network, stream).
+Errors use the existing shape `{statusCode, error, message}`. `503` means no TabletopAudio source or player view is available; `502` means the source failed (network, stream).
 
 ```sh
-curl 'http://127.0.0.1:3333/v1/tabletopaudio/tracks?q=eerie'
+curl 'http://127.0.0.1:3333/v1/tabletopaudio/tracks?q=library&limit=5'
+curl -X PUT  -H 'content-type: application/json' -d '{"url":"https://example.com/rain.mp3","title":"Rain"}' http://127.0.0.1:3333/v1/play/url
 curl -X POST -H 'content-type: application/json' -d '{"name":"Spectral Library"}' http://127.0.0.1:3333/v1/tabletopaudio/play
 curl -X PUT  -H 'content-type: application/json' -d '{"volume":0.4}' http://127.0.0.1:3333/v1/tabletopaudio/volume
 curl -X POST http://127.0.0.1:3333/v1/tabletopaudio/stop
 ```
 
-**WebSocket** `ws://127.0.0.1:3333/v1/tabletopaudio/ws` — JSON frames; an optional `requestId` is echoed on the reply.
+### WebSocket
+
+`ws://127.0.0.1:3333/v1/tabletopaudio/ws` — JSON frames; an optional `requestId` is echoed on the reply.
 
 | Client sends | Reply |
 |---|---|
 | `{type:"list_tracks", query?, limit?}` | `{type:"tracks", tracks, total}` |
-| `{type:"play", id?\|name?}` / `{type:"stop"}` / `{type:"get_state"}` | `{type:"state", state}` |
+| `{type:"play", id?\|name?}` / `{type:"play_url", url, title?}` / `{type:"stop"}` / `{type:"get_state"}` | `{type:"state", state}` |
 | `{type:"get_volume"}` / `{type:"set_volume", volume}` | `{type:"volume", volume}` |
 | (any failure) | `{type:"error", statusCode, error, message}` (same codes as HTTP) |
 
-Whenever playback state changes (from any socket, an HTTP call, or the source), every connected socket receives `{type:"state", state}` without a `requestId`; new connections get the current state immediately.
+Whenever playback state changes (from any socket, HTTP call, MCP tool call, or the source), every connected socket receives `{type:"state", state}` without a `requestId`; new connections get the current state immediately.
 
-**Auth (opt-in).** The upstream remote API has none. Start Kenku FM with `KENKU_FM_REMOTE_TOKEN=<secret>` to require `Authorization: Bearer <secret>` on every `/v1/*` request (the WebSocket also accepts `?token=<secret>`); otherwise behaviour is unchanged. Do this before binding the remote to `0.0.0.0`.
+### MCP Server (`/mcp`)
+
+Kenku FM serves a stateless Streamable HTTP MCP server (`@modelcontextprotocol/sdk`) at `http://127.0.0.1:3333/mcp` on the same Fastify instance, calling the exact same `TabletopAudioService` functions as REST:
+
+| Tool | Arguments | Behaviour |
+|---|---|---|
+| `tabletop_search` | `{ query?, limit? }` (default 10, max 50) | Search the TabletopAudio catalog |
+| `play_track` | `{ id?, name? }` | Play a TabletopAudio track (requires `KENKU_TABLETOPAUDIO_REFERER_OK=1`) |
+| `play_url` | `{ url, title? }` | Stream an `https://` audio URL through the Kenku player (Howler → Discord AudioPlayer) |
+| `stop` | `{}` | Stop current playback |
+| `set_volume` | `{ volume }` (`0..1`) | Set playback volume |
+| `now_playing` | `{}` | Return current state plus live player view telemetry (`duration`, `progress`, `muted`, `track`) |
+
+Example MCP client configuration:
+
+```json
+{
+  "mcpServers": {
+    "kenku-fm": {
+      "type": "http",
+      "url": "http://127.0.0.1:3333/mcp",
+      "headers": {
+        "Authorization": "Bearer ${KENKU_FM_REMOTE_TOKEN}"
+      }
+    }
+  }
+}
+```
+
+### Auth & Headless Demo
+
+- **Auth (opt-in):** Start Kenku FM with `KENKU_FM_REMOTE_TOKEN=<secret>` to require `Authorization: Bearer <secret>` on every `/v1/*` and `/mcp` request (the WebSocket also accepts `?token=<secret>`). Always set this before binding the remote to `0.0.0.0`.
+- **Headless autostart:** Set `KENKU_FM_REMOTE_AUTOSTART=1` (with optional `KENKU_FM_REMOTE_ADDRESS` / `KENKU_FM_REMOTE_PORT`) to start the remote API and MCP server automatically on launch.
+- **End-to-end demo:** See [`docs/demo-run.md`](./docs/demo-run.md) for a verified headless run (screenshots + transcript) switching tracks across REST and MCP, or run `node scripts/demo/e2e-demo.mjs` against a Kenku FM instance started with `KENKU_FM_REMOTE_AUTOSTART=1 KENKU_FM_ALLOW_LOCALHOST_URL=1`.
 
 ## Protected Media
 

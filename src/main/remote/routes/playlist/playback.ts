@@ -36,18 +36,28 @@ const SeekRequest = Type.Object({
 });
 type SeekRequestType = Static<typeof SeekRequest>;
 
-async function waitForPlaybackReply(): Promise<PlaylistPlaybackReply> {
+export async function getPlayerPlayback(
+  manager: PlayerManager,
+  timeoutMs = 5000
+): Promise<PlaylistPlaybackReply | null> {
+  const view = manager.getView();
+  if (!view) {
+    return null;
+  }
   return new Promise((resolve, reject) => {
+    const onReply = (
+      _: Electron.IpcMainEvent,
+      playback: PlaylistPlaybackReply
+    ) => {
+      clearTimeout(timeout);
+      resolve(playback);
+    };
     const timeout = setTimeout(() => {
-      reject("Request timeout");
-    }, 5000);
-    ipcMain.once(
-      "PLAYER_REMOTE_PLAYLIST_PLAYBACK_REPLY",
-      (_: Electron.IpcMainEvent, playback: PlaylistPlaybackReply) => {
-        clearTimeout(timeout);
-        resolve(playback);
-      }
-    );
+      ipcMain.off("PLAYER_REMOTE_PLAYLIST_PLAYBACK_REPLY", onReply);
+      reject(new Error("Request timeout"));
+    }, timeoutMs);
+    ipcMain.once("PLAYER_REMOTE_PLAYLIST_PLAYBACK_REPLY", onReply);
+    view.send("PLAYER_REMOTE_PLAYLIST_PLAYBACK_REQUEST");
   });
 }
 
@@ -56,9 +66,8 @@ export const playback: (manager: PlayerManager) => FastifyPluginCallback =
     fastify.get("/", async (_, reply) => {
       const view = manager.getView();
       if (view) {
-        view.send("PLAYER_REMOTE_PLAYLIST_PLAYBACK_REQUEST");
         try {
-          const playback = await waitForPlaybackReply();
+          const playback = await getPlayerPlayback(manager);
           reply.status(200).send(playback);
         } catch {
           reply.status(408).send({

@@ -5,6 +5,8 @@ import {
   TabletopAudioTrack,
   badGateway,
   badRequest,
+  conflict,
+  forbidden,
   notFound,
   unavailable,
 } from "./types";
@@ -12,9 +14,8 @@ import {
 export type StateListener = (state: TabletopAudioState) => void;
 
 /**
- * Transport-independent operations behind both the HTTP routes and the
- * WebSocket messages, so validation, error mapping and state tracking exist
- * exactly once.
+ * Transport-independent operations behind the HTTP routes, WebSocket messages,
+ * and MCP tools, so validation, error mapping and state tracking exist once.
  */
 export class TabletopAudioService {
   private state: TabletopAudioState = { playing: false, volume: 1, track: null };
@@ -104,6 +105,32 @@ export class TabletopAudioService {
     return state;
   }
 
+  /** Play an arbitrary audio URL through the player view (Howler). */
+  async playUrl(request: {
+    url?: string;
+    title?: string;
+  }): Promise<TabletopAudioState> {
+    const url = request.url?.trim();
+    if (!url) {
+      throw badRequest("Provide a non-empty `url`");
+    }
+    const source = this.source();
+    if (!source.playUrl) {
+      throw unavailable("URL playback is not supported by the attached source");
+    }
+    const started = await this.call(() => source.playUrl!(url, request.title));
+    const track: TabletopAudioTrack = started || {
+      id: url,
+      name: request.title?.trim() || url,
+      url,
+    };
+    return this.refresh(source, {
+      ...this.state,
+      playing: true,
+      track,
+    });
+  }
+
   async stop(): Promise<TabletopAudioState> {
     const source = this.source();
     await this.call(() => source.stop());
@@ -174,6 +201,24 @@ export function toApiError(err: unknown): ApiError {
   const e = err as { code?: string; name?: string; message?: string };
   if (e?.code === "TRACK_NOT_FOUND" || e?.name === "TrackNotFoundError") {
     return notFound(e.message || "Track not found");
+  }
+  if (e?.code === "INVALID_ARGUMENT" || e?.name === "InvalidArgumentError") {
+    return badRequest(e.message || "Invalid argument");
+  }
+  if (
+    e?.code === "STREAM_NOT_PERMITTED" ||
+    e?.name === "StreamNotPermittedError"
+  ) {
+    return forbidden(e.message || "Streaming is not permitted");
+  }
+  if (e?.code === "TRACK_AMBIGUOUS" || e?.name === "AmbiguousTrackError") {
+    return conflict(e.message || "Track query matched multiple tracks");
+  }
+  if (
+    e?.code === "PLAYER_UNAVAILABLE" ||
+    e?.name === "PlayerUnavailableError"
+  ) {
+    return unavailable(e.message || "Kenku FM player is not available");
   }
   return badGateway(e?.message || "TabletopAudio source error");
 }

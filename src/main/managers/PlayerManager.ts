@@ -2,6 +2,8 @@ import { ipcMain, BrowserWindow, webContents } from "electron";
 import Fastify, { FastifyInstance } from "fastify";
 import { registerRemote } from "../remote";
 import type { TabletopAudioSource } from "../remote/tabletopaudio/types";
+import type { HarnessManager } from "../harness/HarnessManager";
+import { getRemoteTabletopAudioSource } from "../tabletopaudio";
 
 declare const PLAYER_WINDOW_WEBPACK_ENTRY: string;
 declare const PLAYER_WINDOW_PRELOAD_WEBPACK_ENTRY: string;
@@ -11,18 +13,28 @@ export class PlayerManager {
   fastify: FastifyInstance | null = null;
   address = "127.0.0.1";
   port = "3333";
-  /** TabletopAudio playback backend used by /v1/tabletopaudio/*; attach with setTabletopAudioSource. */
+  /** TabletopAudio playback backend used by /v1/tabletopaudio/* and /mcp; attach with setTabletopAudioSource. */
   tabletopAudio: TabletopAudioSource | null = null;
+  /** Voice harness manager used by /v1/harness and /v1/harness/events; attach with setHarnessManager. */
+  harnessManager: HarnessManager | null = null;
   /** Optional bearer token for the remote API (opt-in via KENKU_FM_REMOTE_TOKEN). */
   authToken: string | undefined =
     process.env.KENKU_FM_REMOTE_TOKEN || undefined;
 
   constructor() {
+    this.tabletopAudio = getRemoteTabletopAudioSource(this);
     ipcMain.on("PLAYER_GET_URL", this._handleGetURL);
     ipcMain.on("PLAYER_GET_PRELOAD_URL", this._handleGetPreloadURL);
     ipcMain.on("PLAYER_REGISTER_VIEW", this._handleRegisterView);
     ipcMain.on("PLAYER_START_REMOTE", this._handleStartRemote);
     ipcMain.on("PLAYER_STOP_REMOTE", this._handleStopRemote);
+
+    if (process.env.KENKU_FM_REMOTE_AUTOSTART === "1") {
+      this.startRemote(
+        process.env.KENKU_FM_REMOTE_ADDRESS || this.address,
+        process.env.KENKU_FM_REMOTE_PORT || this.port
+      );
+    }
   }
 
   destroy() {
@@ -36,6 +48,10 @@ export class PlayerManager {
 
   setTabletopAudioSource(source: TabletopAudioSource | null) {
     this.tabletopAudio = source;
+  }
+
+  setHarnessManager(harness: HarnessManager | null) {
+    this.harnessManager = harness;
   }
 
   getView() {
