@@ -37,6 +37,8 @@ type Incoming = {
   requestId?: string | number;
   id?: string;
   name?: string;
+  url?: string;
+  title?: string;
   query?: string;
   limit?: number;
   volume?: unknown;
@@ -134,6 +136,8 @@ async function handle(
       }
       case "play":
         return { type: "state", state: await service.play(msg) };
+      case "play_url":
+        return { type: "state", state: await service.playUrl(msg) };
       case "stop":
         return { type: "state", state: await service.stop() };
       case "get_volume":

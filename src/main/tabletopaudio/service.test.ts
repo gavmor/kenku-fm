@@ -233,6 +233,46 @@ describe("playback", () => {
     await expect(audio.setVolume(NaN)).rejects.toBeInstanceOf(InvalidArgumentError);
     await expect(audio.setVolume("loud" as never)).rejects.toBeInstanceOf(InvalidArgumentError);
   });
+
+  it("streams an https URL with a deterministic url:<sha1> id", async () => {
+    const { audio, sink } = make(siteFetch());
+    const first = await audio.playUrl("https://cdn.example.com/audio/tavern.mp3", "Tavern");
+    const second = await audio.playUrl("https://cdn.example.com/audio/tavern.mp3", "Tavern");
+    expect(first.id).toMatch(/^url:[0-9a-f]{12}$/);
+    expect(second.id).toBe(first.id);
+    expect(first.name).toBe("Tavern");
+    expect(sink.play).toHaveBeenCalledWith({
+      id: first.id,
+      title: "Tavern",
+      url: "https://cdn.example.com/audio/tavern.mp3",
+    });
+  });
+
+  it("rejects non-https URLs unless allowLocalhostHttp is enabled for loopback", async () => {
+    const { audio, sink } = make(siteFetch());
+    await expect(audio.playUrl("http://127.0.0.1:9999/a.wav")).rejects.toBeInstanceOf(
+      InvalidArgumentError
+    );
+    await expect(audio.playUrl("file:///etc/passwd")).rejects.toBeInstanceOf(
+      InvalidArgumentError
+    );
+    expect(sink.play).not.toHaveBeenCalled();
+
+    const local = make(siteFetch(), { allowLocalhostHttp: true });
+    const played = await local.audio.playUrl("http://127.0.0.1:9999/a.wav", "Local Tone");
+    expect(played.url).toBe("http://127.0.0.1:9999/a.wav");
+    await expect(
+      local.audio.playUrl("http://example.com/insecure.mp3")
+    ).rejects.toBeInstanceOf(InvalidArgumentError);
+  });
+
+  it("enforces the TabletopAudio Referer opt-in even via playUrl", async () => {
+    const { audio, sink } = make(siteFetch(), { streamRefererPermitted: false });
+    await expect(
+      audio.playUrl("https://sounds.tabletopaudio.com/538_Wildwood_Clan.mp3")
+    ).rejects.toBeInstanceOf(StreamNotPermittedError);
+    expect(sink.play).not.toHaveBeenCalled();
+  });
 });
 
 describe("applyTabletopAudioHeaders", () => {

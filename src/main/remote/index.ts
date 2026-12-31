@@ -1,8 +1,13 @@
 import { PlayerManager } from "../managers/PlayerManager";
+import { registerMcp } from "./mcp";
 import { registerTabletopAudio } from "./tabletopaudio";
+import { playUrlRoute } from "./tabletopaudio/routes";
 import { get as playlistGet } from "./routes/playlist";
 import { play as playlistPlay } from "./routes/playlist/play";
-import { playback as playlistPlayback } from "./routes/playlist/playback";
+import {
+  getPlayerPlayback,
+  playback as playlistPlayback,
+} from "./routes/playlist/playback";
 import { get as soundboardGet } from "./routes/soundboard";
 import { play as soundboardPlay } from "./routes/soundboard/play";
 import { stop as soundboardStop } from "./routes/soundboard/stop";
@@ -21,8 +26,15 @@ export const VIEW_ERROR: ReplyError = {
 };
 
 export function registerRemote(manager: PlayerManager) {
-  // Registered first so the optional bearer-token guard covers every route.
-  registerTabletopAudio(manager);
+  // Registered first so the optional bearer-token guard covers every route,
+  // including /v1/* and /mcp.
+  const tabletopService = registerTabletopAudio(manager);
+  manager.fastify.register(playUrlRoute(tabletopService), {
+    prefix: "/v1/play/url",
+  });
+  registerMcp(manager.fastify, tabletopService, () =>
+    getPlayerPlayback(manager)
+  );
   manager.fastify.register(playlistGet(manager), {
     prefix: "/v1/playlist",
   });

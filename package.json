@@ -66,6 +66,7 @@
     "@dnd-kit/utilities": "^3.0.1",
     "@emotion/react": "^11.11.3",
     "@emotion/styled": "^11.11.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@mui/icons-material": "6.5.0",
     "@mui/material": "6.5.0",
     "@reduxjs/toolkit": "^2.2.6",
@@ -91,6 +92,7 @@
     "tiny-typed-emitter": "^2.1.0",
     "uuid": "^10.0.0",
     "ws": "^8.19.0",
-    "zlib-sync": "^0.1.10"
+    "zlib-sync": "^0.1.10",
+    "zod": "^4.6.7"
   }
 }
