@@ -86,6 +86,7 @@ export function App() {
       />
       <PlaylistRemote
         onPlay={playlist.play}
+        onStop={playlist.stop}
         onSeek={playlist.seek}
         onNext={playlist.next}
         onPrevious={playlist.previous}

@@ -11,6 +11,8 @@ import {
 import "./menu";
 import icon from "./assets/icon.png";
 import { getMalformedUserAgent, getUserAgent } from "./main/userAgent";
+import { applyTabletopAudioHeaders } from "./main/tabletopaudio/headers";
+import { isStreamRefererPermitted } from "./main/tabletopaudio/permission";
 import { SessionManager } from "./main/managers/SessionManager";
 import { runAutoUpdate } from "./autoUpdate";
 import { getSavedBounds, saveWindowBounds } from "./bounds";
@@ -95,6 +97,12 @@ const spoofUserAgent = () => {
     details.requestHeaders["User-Agent"] = details.url.includes("google.com")
       ? getMalformedUserAgent()
       : getUserAgent();
+    // Opt-in, host-scoped Referer for TabletopAudio streams (no-op otherwise)
+    applyTabletopAudioHeaders(
+      details.url,
+      details.requestHeaders,
+      isStreamRefererPermitted()
+    );
     callback({ cancel: false, requestHeaders: details.requestHeaders });
   });
 };
