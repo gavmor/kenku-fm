@@ -10,7 +10,9 @@
     "make": "env-cmd electron-forge make",
     "publish": "env-cmd electron-forge publish",
     "lint": "eslint --ext .ts,.tsx .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "mcp": "npm --prefix mcp run mcp",
+    "test:mcp": "npm --prefix mcp test"
   },
   "keywords": [],
   "author": {

@@ -91,6 +91,58 @@ Whenever playback state changes (from any socket, an HTTP call, or the source), 
 
 **Auth (opt-in).** The upstream remote API has none. Start Kenku FM with `KENKU_FM_REMOTE_TOKEN=<secret>` to require `Authorization: Bearer <secret>` on every `/v1/*` request (the WebSocket also accepts `?token=<secret>`); otherwise behaviour is unchanged. Do this before binding the remote to `0.0.0.0`.
 
+## MCP Server
+
+`mcp/` is a small, separate package (`kenku-fm-mcp`) that exposes the TabletopAudio API above to MCP clients (Claude Desktop, Claude Code, …) over **stdio**. It is a thin translator built on `@modelcontextprotocol/sdk`: every tool is one HTTP call to a running Kenku FM, and API errors come back as MCP tool errors (`isError`) carrying the API's message.
+
+| Tool | Arguments | Calls |
+|---|---|---|
+| `list_tracks` | `query?` (search text), `limit?` | `GET /v1/tabletopaudio/tracks` |
+| `play_track` | `id?` or `name?` | `POST /v1/tabletopaudio/play` |
+| `stop` | – | `POST /v1/tabletopaudio/stop` |
+| `set_volume` | `volume` (0-1) | `PUT /v1/tabletopaudio/volume` |
+| `get_status` | – | `GET /v1/tabletopaudio/state` |
+
+Configuration (environment of the MCP process):
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `KENKU_FM_URL` | `http://127.0.0.1:3333` | Base URL of the Kenku FM remote (Settings → Remote) |
+| `KENKU_FM_REMOTE_TOKEN` | unset | Bearer token; set it if Kenku FM was started with `KENKU_FM_REMOTE_TOKEN` |
+
+Setup (Node 18+; Kenku FM must be running):
+
+```sh
+cd mcp && npm install && npm run build   # produces mcp/dist/index.js
+npm run mcp                              # run from source via tsx (stdio; for manual testing)
+npm test                                 # unit + stdio smoke + contract tests
+```
+
+The contract test runs the tools against the app's real Fastify routes; it activates when the repo root has its dependencies installed (`yarn install --ignore-scripts`) and is skipped otherwise.
+
+**Claude Code**
+
+```sh
+claude mcp add kenku-fm -e KENKU_FM_URL=http://127.0.0.1:3333 -- node /absolute/path/to/kenku-fm/mcp/dist/index.js
+```
+
+**Claude Desktop** (`claude_desktop_config.json`)
+
+```json
+{
+  "mcpServers": {
+    "kenku-fm": {
+      "command": "node",
+      "args": ["/absolute/path/to/kenku-fm/mcp/dist/index.js"],
+      "env": {
+        "KENKU_FM_URL": "http://127.0.0.1:3333",
+        "KENKU_FM_REMOTE_TOKEN": "optional-secret"
+      }
+    }
+  }
+}
+```
+
 ## Protected Media
 
 As we act as a web browser in order to play protected media we need to support Google's Widevine [Content Decryption Module (CDM)](https://www.widevine.com/). To do this Kenku FM uses the [Electron for Content Security](https://github.com/castlabs/electron-releases) version of Electron provided by Castlabs.
