@@ -1,5 +1,6 @@
 import React, { useEffect } from "react";
 
+import { getRandomBackground } from "../../backgrounds";
 import { Track, addPlaylist, addTrack, editTrack } from "./playlistsSlice";
 
 import { useDispatch, useSelector, useStore } from "react-redux";
@@ -95,7 +96,7 @@ export function PlaylistRemote({
           addPlaylist({
             id: TABLETOPAUDIO_PLAYLIST_ID,
             title: "TabletopAudio",
-            background: "",
+            background: getRandomBackground(),
             tracks: [],
           })
         );
