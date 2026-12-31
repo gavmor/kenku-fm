@@ -54,6 +54,43 @@ If you wish to add protected media playback support follow the build steps from 
 
 The stream deck plugin can be found [here](https://github.com/owlbear-rodeo/kenku-fm-stream-deck).
 
+## TabletopAudio Remote API
+
+The remote HTTP API (Settings → Remote, default `http://127.0.0.1:3333`) has TabletopAudio track control under `/v1/tabletopaudio`, plus a WebSocket on the same port. Source: `src/main/remote/tabletopaudio/`. Run the tests with `yarn test`.
+
+Types: `Track = {id, name, description?, tags?, url?}` · `State = {playing: boolean, volume: number /* 0-1 */, track: Track | null}`.
+
+| Method & path | Body / query | Success | Errors |
+|---|---|---|---|
+| `GET /tracks` | `?q=<text>&limit=<n>` (`q` searches id, name, description, tags; case-insensitive) | `200 {tracks: Track[], total}` | 400 bad `limit`, 502, 503 |
+| `POST /play` | `{"id": "song_538"}` or `{"name": "Wildwood Clan"}` | `200 State` | 400 neither given, **404 unknown track**, 502, 503 |
+| `POST /stop` | – | `200 State` (`playing: false`, `track: null`) | 502, 503 |
+| `GET /volume` | – | `200 {volume}` | 503 |
+| `PUT` or `POST /volume` | `{"volume": 0.5}` (0-1, same scale as `/v1/playlist/playback/volume`; out of range → 400, not clamped) | `200 {volume}` | 400, 502, 503 |
+| `GET /state` | – | `200 State` (now playing) | 503 |
+
+Errors use the existing shape `{statusCode, error, message}`. `503` means no TabletopAudio source is attached; `502` means the source failed (network, stream).
+
+```sh
+curl 'http://127.0.0.1:3333/v1/tabletopaudio/tracks?q=eerie'
+curl -X POST -H 'content-type: application/json' -d '{"name":"Spectral Library"}' http://127.0.0.1:3333/v1/tabletopaudio/play
+curl -X PUT  -H 'content-type: application/json' -d '{"volume":0.4}' http://127.0.0.1:3333/v1/tabletopaudio/volume
+curl -X POST http://127.0.0.1:3333/v1/tabletopaudio/stop
+```
+
+**WebSocket** `ws://127.0.0.1:3333/v1/tabletopaudio/ws` — JSON frames; an optional `requestId` is echoed on the reply.
+
+| Client sends | Reply |
+|---|---|
+| `{type:"list_tracks", query?, limit?}` | `{type:"tracks", tracks, total}` |
+| `{type:"play", id?\|name?}` / `{type:"stop"}` / `{type:"get_state"}` | `{type:"state", state}` |
+| `{type:"get_volume"}` / `{type:"set_volume", volume}` | `{type:"volume", volume}` |
+| (any failure) | `{type:"error", statusCode, error, message}` (same codes as HTTP) |
+
+Whenever playback state changes (from any socket, an HTTP call, or the source), every connected socket receives `{type:"state", state}` without a `requestId`; new connections get the current state immediately.
+
+**Auth (opt-in).** The upstream remote API has none. Start Kenku FM with `KENKU_FM_REMOTE_TOKEN=<secret>` to require `Authorization: Bearer <secret>` on every `/v1/*` request (the WebSocket also accepts `?token=<secret>`); otherwise behaviour is unchanged. Do this before binding the remote to `0.0.0.0`.
+
 ## Protected Media
 
 As we act as a web browser in order to play protected media we need to support Google's Widevine [Content Decryption Module (CDM)](https://www.widevine.com/). To do this Kenku FM uses the [Electron for Content Security](https://github.com/castlabs/electron-releases) version of Electron provided by Castlabs.

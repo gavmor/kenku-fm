@@ -1,6 +1,7 @@
 import { ipcMain, BrowserWindow, webContents } from "electron";
 import Fastify, { FastifyInstance } from "fastify";
 import { registerRemote } from "../remote";
+import type { TabletopAudioSource } from "../remote/tabletopaudio/types";
 
 declare const PLAYER_WINDOW_WEBPACK_ENTRY: string;
 declare const PLAYER_WINDOW_PRELOAD_WEBPACK_ENTRY: string;
@@ -10,6 +11,11 @@ export class PlayerManager {
   fastify: FastifyInstance | null = null;
   address = "127.0.0.1";
   port = "3333";
+  /** TabletopAudio playback backend used by /v1/tabletopaudio/*; attach with setTabletopAudioSource. */
+  tabletopAudio: TabletopAudioSource | null = null;
+  /** Optional bearer token for the remote API (opt-in via KENKU_FM_REMOTE_TOKEN). */
+  authToken: string | undefined =
+    process.env.KENKU_FM_REMOTE_TOKEN || undefined;
 
   constructor() {
     ipcMain.on("PLAYER_GET_URL", this._handleGetURL);
@@ -26,6 +32,10 @@ export class PlayerManager {
     ipcMain.off("PLAYER_START_REMOTE", this._handleStartRemote);
     ipcMain.off("PLAYER_STOP_REMOTE", this._handleStopRemote);
     this.stopRemote();
+  }
+
+  setTabletopAudioSource(source: TabletopAudioSource | null) {
+    this.tabletopAudio = source;
   }
 
   getView() {

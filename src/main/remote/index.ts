@@ -1,4 +1,5 @@
 import { PlayerManager } from "../managers/PlayerManager";
+import { registerTabletopAudio } from "./tabletopaudio";
 import { get as playlistGet } from "./routes/playlist";
 import { play as playlistPlay } from "./routes/playlist/play";
 import { playback as playlistPlayback } from "./routes/playlist/playback";
@@ -20,6 +21,8 @@ export const VIEW_ERROR: ReplyError = {
 };
 
 export function registerRemote(manager: PlayerManager) {
+  // Registered first so the optional bearer-token guard covers every route.
+  registerTabletopAudio(manager);
   manager.fastify.register(playlistGet(manager), {
     prefix: "/v1/playlist",
   });
