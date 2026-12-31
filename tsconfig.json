@@ -13,6 +13,9 @@
     "downlevelIteration": true,
     "jsx": "react",
     "paths": {
+      "@modelcontextprotocol/sdk/*": [
+        "node_modules/@modelcontextprotocol/sdk/dist/cjs/*"
+      ],
       "*": ["node_modules/*"]
     }
   },
