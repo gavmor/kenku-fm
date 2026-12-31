@@ -1,8 +1,8 @@
 import React, { useEffect } from "react";
 
-import { Track } from "./playlistsSlice";
+import { Track, addPlaylist, addTrack, editTrack } from "./playlistsSlice";
 
-import { useDispatch, useSelector } from "react-redux";
+import { useDispatch, useSelector, useStore } from "react-redux";
 import { RootState } from "../../app/store";
 import {
   playPause,
@@ -15,17 +15,23 @@ import {
 
 type PlaylistRemoteProps = {
   onPlay: (track: Track) => void;
+  onStop: () => void;
   onSeek: (to: number) => void;
   onNext: () => void;
   onPrevious: () => void;
 };
 
+/** Reserved playlist that holds tracks streamed from tabletopaudio.com (URLs only). */
+const TABLETOPAUDIO_PLAYLIST_ID = "tabletopaudio";
+
 export function PlaylistRemote({
   onPlay,
+  onStop,
   onSeek,
   onNext,
   onPrevious,
 }: PlaylistRemoteProps) {
+  const store = useStore<RootState>();
   const playlists = useSelector((state: RootState) => state.playlists);
   const playback = useSelector((state: RootState) => state.playlistPlayback);
   const playbackShuffle = useSelector(
@@ -68,6 +74,64 @@ export function PlaylistRemote({
       window.player.removeAllListeners("PLAYER_REMOTE_PLAYLIST_PLAY");
     };
   }, [onPlay, playlists, playbackShuffle]);
+
+  // Stream a TabletopAudio track through the normal playlist player. The track
+  // is a plain URL entry in a reserved playlist; no audio is stored.
+  useEffect(() => {
+    window.player.on("PLAYER_REMOTE_TABLETOPAUDIO_PLAY", (args) => {
+      const incoming = args[0] as Track | undefined;
+      if (!incoming || !incoming.id || !incoming.url) {
+        return;
+      }
+      const track: Track = {
+        id: incoming.id,
+        url: incoming.url,
+        title: incoming.title,
+      };
+      // Read the store directly: `playlists` in this closure may be one render old
+      const current = store.getState().playlists;
+      if (!(TABLETOPAUDIO_PLAYLIST_ID in current.playlists.byId)) {
+        dispatch(
+          addPlaylist({
+            id: TABLETOPAUDIO_PLAYLIST_ID,
+            title: "TabletopAudio",
+            background: "",
+            tracks: [],
+          })
+        );
+      }
+      if (current.tracks[track.id]) {
+        dispatch(editTrack(track));
+      } else {
+        dispatch(addTrack({ track, playlistId: TABLETOPAUDIO_PLAYLIST_ID }));
+      }
+      const queued = store.getState().playlists.playlists.byId[
+        TABLETOPAUDIO_PLAYLIST_ID
+      ].tracks;
+      dispatch(
+        startQueue({
+          tracks: [...queued],
+          trackId: track.id,
+          playlistId: TABLETOPAUDIO_PLAYLIST_ID,
+        })
+      );
+      onPlay(track);
+    });
+
+    return () => {
+      window.player.removeAllListeners("PLAYER_REMOTE_TABLETOPAUDIO_PLAY");
+    };
+  }, [onPlay, store]);
+
+  useEffect(() => {
+    window.player.on("PLAYER_REMOTE_PLAYLIST_PLAYBACK_STOP", () => {
+      onStop();
+    });
+
+    return () => {
+      window.player.removeAllListeners("PLAYER_REMOTE_PLAYLIST_PLAYBACK_STOP");
+    };
+  }, [onStop]);
 
   useEffect(() => {
     window.player.on("PLAYER_REMOTE_PLAYLIST_PLAYBACK_REQUEST", () => {
