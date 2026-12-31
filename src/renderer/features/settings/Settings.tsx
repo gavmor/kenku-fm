@@ -37,6 +37,7 @@ import {
   StreamingMode,
 } from "./settingsSlice";
 import { showWindowControls } from "../../common/showWindowControls";
+import { VoiceHarnessSettings } from "./VoiceHarnessSettings";
 
 type SettingsProps = {
   open: boolean;
@@ -363,6 +364,9 @@ export function Settings({ open, onClose }: SettingsProps) {
         <Divider sx={{ mb: 2 }} />
         <DialogContentText>Remote</DialogContentText>
         {remoteSettings}
+        <Divider sx={{ mb: 2 }} />
+        <DialogContentText>Voice Harness</DialogContentText>
+        <VoiceHarnessSettings />
         <Divider sx={{ mb: 2 }} />
         <DialogContentText>Streaming</DialogContentText>
         {streamingSettings}

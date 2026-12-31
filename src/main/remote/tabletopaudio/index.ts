@@ -10,6 +10,8 @@ export interface TabletopAudioHost {
   fastify: FastifyInstance;
   /** Late-bound: the source may be attached after the remote has started. */
   tabletopAudio?: TabletopAudioSource | null;
+  /** Optional shared service instance (used so REST, WS, MCP, and VoiceAgentHarness share one state). */
+  tabletopService?: TabletopAudioService;
   authToken?: string;
 }
 
@@ -19,7 +21,8 @@ export interface TabletopAudioHost {
  * bearer-token guard. See routes.ts and ws.ts for the schema reference.
  */
 export function registerTabletopAudio(host: TabletopAudioHost) {
-  const service = new TabletopAudioService(() => host.tabletopAudio);
+  const service =
+    host.tabletopService ?? new TabletopAudioService(() => host.tabletopAudio);
   const getToken = () => host.authToken;
 
   registerAuth(host.fastify, getToken);

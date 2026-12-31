@@ -22,7 +22,8 @@ type Channel =
   | "BROWSER_VIEW_MEDIA_PAUSED"
   | "BROWSER_VIEW_NEW_TAB"
   | "BROWSER_VIEW_CLOSE_TAB"
-  | "PLAYER_REMOTE_ENABLED";
+  | "PLAYER_REMOTE_ENABLED"
+  | "HARNESS_EVENT";
 
 const validChannels: Channel[] = [
   "ERROR",
@@ -43,6 +44,7 @@ const validChannels: Channel[] = [
   "BROWSER_VIEW_NEW_TAB",
   "BROWSER_VIEW_CLOSE_TAB",
   "PLAYER_REMOTE_ENABLED",
+  "HARNESS_EVENT",
 ];
 
 // Capture audio when new views are loaded
@@ -169,6 +171,26 @@ const api = {
   },
   clearCache: () => {
     return ipcRenderer.invoke("CLEAR_CACHE");
+  },
+  harnessGetState: (): Promise<{
+    config: import("./types/harness").HarnessConfig;
+    state: import("./types/harness").HarnessState;
+  }> => {
+    return ipcRenderer.invoke("HARNESS_GET_STATE");
+  },
+  harnessUpdateConfig: (
+    patch: Partial<import("./types/harness").HarnessConfig>
+  ): Promise<{
+    config: import("./types/harness").HarnessConfig;
+    state: import("./types/harness").HarnessState;
+  }> => {
+    return ipcRenderer.invoke("HARNESS_UPDATE_CONFIG", patch);
+  },
+  harnessSetSecret: (key: string, value: string): Promise<boolean> => {
+    return ipcRenderer.invoke("HARNESS_SET_SECRET", key, value);
+  },
+  harnessHasSecret: (ref: string): Promise<boolean> => {
+    return ipcRenderer.invoke("HARNESS_HAS_SECRET", ref);
   },
   platform: ipcRenderer.sendSync("GET_PLATFORM") as string,
   version: ipcRenderer.sendSync("GET_VERSION") as string,

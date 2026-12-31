@@ -1,6 +1,7 @@
 import { ipcMain, BrowserWindow, webContents } from "electron";
 import Fastify, { FastifyInstance } from "fastify";
 import { registerRemote } from "../remote";
+import { TabletopAudioService } from "../remote/tabletopaudio/service";
 import type { TabletopAudioSource } from "../remote/tabletopaudio/types";
 import type { HarnessManager } from "../harness/HarnessManager";
 import { getRemoteTabletopAudioSource } from "../tabletopaudio";
@@ -13,8 +14,10 @@ export class PlayerManager {
   fastify: FastifyInstance | null = null;
   address = "127.0.0.1";
   port = "3333";
-  /** TabletopAudio playback backend used by /v1/tabletopaudio/* and /mcp; attach with setTabletopAudioSource. */
+  /** TabletopAudio playback backend used by /v1/tabletopaudio/*, /mcp, and VoiceAgentHarness; attach with setTabletopAudioSource. */
   tabletopAudio: TabletopAudioSource | null = null;
+  /** Shared TabletopAudioService so REST, WS, MCP, and the voice agent share identical state & broadcasts. */
+  readonly tabletopService: TabletopAudioService;
   /** Voice harness manager used by /v1/harness and /v1/harness/events; attach with setHarnessManager. */
   harnessManager: HarnessManager | null = null;
   /** Optional bearer token for the remote API (opt-in via KENKU_FM_REMOTE_TOKEN). */
@@ -23,6 +26,7 @@ export class PlayerManager {
 
   constructor() {
     this.tabletopAudio = getRemoteTabletopAudioSource(this);
+    this.tabletopService = new TabletopAudioService(() => this.tabletopAudio);
     ipcMain.on("PLAYER_GET_URL", this._handleGetURL);
     ipcMain.on("PLAYER_GET_PRELOAD_URL", this._handleGetPreloadURL);
     ipcMain.on("PLAYER_REGISTER_VIEW", this._handleRegisterView);
