@@ -2,6 +2,7 @@ import { PlayerManager } from "../managers/PlayerManager";
 import { registerMcp } from "./mcp";
 import { registerTabletopAudio } from "./tabletopaudio";
 import { playUrlRoute } from "./tabletopaudio/routes";
+import { harnessRoutes } from "./routes/harness";
 import { get as playlistGet } from "./routes/playlist";
 import { play as playlistPlay } from "./routes/playlist/play";
 import {
@@ -31,6 +32,9 @@ export function registerRemote(manager: PlayerManager) {
   const tabletopService = registerTabletopAudio(manager);
   manager.fastify.register(playUrlRoute(tabletopService), {
     prefix: "/v1/play/url",
+  });
+  manager.fastify.register(harnessRoutes(() => manager.harnessManager), {
+    prefix: "/v1/harness",
   });
   registerMcp(manager.fastify, tabletopService, () =>
     getPlayerPlayback(manager)

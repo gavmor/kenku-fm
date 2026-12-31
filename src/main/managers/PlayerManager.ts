@@ -2,6 +2,7 @@ import { ipcMain, BrowserWindow, webContents } from "electron";
 import Fastify, { FastifyInstance } from "fastify";
 import { registerRemote } from "../remote";
 import type { TabletopAudioSource } from "../remote/tabletopaudio/types";
+import type { HarnessManager } from "../harness/HarnessManager";
 import { getRemoteTabletopAudioSource } from "../tabletopaudio";
 
 declare const PLAYER_WINDOW_WEBPACK_ENTRY: string;
@@ -14,6 +15,8 @@ export class PlayerManager {
   port = "3333";
   /** TabletopAudio playback backend used by /v1/tabletopaudio/* and /mcp; attach with setTabletopAudioSource. */
   tabletopAudio: TabletopAudioSource | null = null;
+  /** Voice harness manager used by /v1/harness and /v1/harness/events; attach with setHarnessManager. */
+  harnessManager: HarnessManager | null = null;
   /** Optional bearer token for the remote API (opt-in via KENKU_FM_REMOTE_TOKEN). */
   authToken: string | undefined =
     process.env.KENKU_FM_REMOTE_TOKEN || undefined;
@@ -45,6 +48,10 @@ export class PlayerManager {
 
   setTabletopAudioSource(source: TabletopAudioSource | null) {
     this.tabletopAudio = source;
+  }
+
+  setHarnessManager(harness: HarnessManager | null) {
+    this.harnessManager = harness;
   }
 
   getView() {
