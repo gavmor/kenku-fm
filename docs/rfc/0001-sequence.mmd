@@ -1,0 +1,41 @@
+sequenceDiagram
+    autonumber
+    actor U as Voice participants
+    participant D as Discord voice (DAVE)
+    box Kenku FM fork (one Electron app, one bot, one voice connection)
+        participant L as VoiceListener (main)
+        participant H as Harness (pi Agent, main)
+        participant Q as Remote API + MCP (Fastify 127.0.0.1)
+        participant C as TabletopCatalog (main)
+        participant P as Player view (Howler)
+    end
+    participant S as STT (OpenAI-compatible or local)
+    participant T as tabletopaudio.com
+
+    Note over C,T: Startup, then daily
+    C->>T: GET / (parse catalog)
+    T-->>C: HTML
+    C->>C: TabletopTrack[] cached to disk
+
+    U->>D: speech (Opus)
+    D->>L: per-user receiver streams
+    L->>L: decode, VAD, close Utterance after 1 s silence
+    L->>S: POST audio/transcriptions
+    S-->>L: Transcript
+    L->>H: hear(speaker, text)
+    H->>H: LLM turn (queued if busy)
+    H->>C: tool tabletop_search("eerie")
+    C-->>H: TabletopTrack[] (ranked)
+    H->>Q: tool play_track(trackId)
+    Q->>Q: upsert Track in "TabletopAudio" playlist
+    Q->>P: IPC PLAYER_REMOTE_PLAYLIST_PLAY(id)
+    P->>T: Howl src = streamUrl
+    T-->>P: audio stream
+    P->>D: Opus via existing AudioPlayer
+    D-->>U: music in channel
+    Q-->>H: PlaybackState
+    H->>Q: tool reply("Now playing Spectral Library")
+    Q->>D: text channel message
+
+    Note over Q,H: External agents (Hermes, Claude) call the same MCP tools directly, no voice needed
+    Note over P,H: Failure: view not ready (503), load error (state.error), STT error (utterance dropped, logged)
