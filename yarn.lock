@@ -1186,6 +1186,16 @@
     protobufjs "^7.5.4"
     ws "^8.18.0"
 
+"@google/genai@^3.12.0":
+  version "3.12.0"
+  resolved "https://registry.yarnpkg.com/@google/genai/-/genai-3.12.0.tgz#ee76c7b3c25e3f93b0b4f5e030b8b56891e876a6"
+  integrity sha512-q3R6b2ROsL2NBT+JJkYwGdLPgrdozU9JX7qZXBfjwKWX6M6+zLI7P37etxrbR9EIHOo9UR0+kVyrIrPUq/virg==
+  dependencies:
+    google-auth-library "^10.3.0"
+    p-retry "^4.6.2"
+    protobufjs "^7.6.5"
+    ws "^8.21.0"
+
 "@hono/node-server@^1.19.9 || ^2.0.5":
   version "2.2.0"
   resolved "https://registry.yarnpkg.com/@hono/node-server/-/node-server-2.2.0.tgz#6651d4882778fdfd0fc13cf0176640cb9758bfc4"
@@ -7583,7 +7593,7 @@ prop-types@^15.6.2, prop-types@^15.8.1:
     object-assign "^4.1.1"
     react-is "^16.13.1"
 
-protobufjs@^7.5.4:
+protobufjs@^7.5.4, protobufjs@^7.6.5:
   version "7.6.6"
   resolved "https://registry.yarnpkg.com/protobufjs/-/protobufjs-7.6.6.tgz#7a3923e8e32b0ee2ff689f8eed6e455c090ac67e"
   integrity sha512-dYDWdjSl5RNb7SgPxGQcRU+GtvP7s2fpkrY0r432PcOIaZ0/rBcxEZnQN67iJhFuQiVw754JDoPruPCNdGsbjg==
@@ -9605,7 +9615,7 @@ ws@^8.17.0, ws@^8.19.0:
   resolved "https://registry.yarnpkg.com/ws/-/ws-8.19.0.tgz#ddc2bdfa5b9ad860204f5a72a4863a8895fd8c8b"
   integrity sha512-blAT2mjOEIi0ZzruJfIhb3nps74PRWTCz1IjglWEEpQl5XS/UNama6u2/rjFkDDouqr4L67ry+1aGIALViWjDg==
 
-ws@^8.18.0:
+ws@^8.18.0, ws@^8.21.0:
   version "8.23.4"
   resolved "https://registry.yarnpkg.com/ws/-/ws-8.23.4.tgz#b941c4bfdb8c3c2388b522115b31de6044acc734"
   integrity sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==

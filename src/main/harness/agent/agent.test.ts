@@ -63,7 +63,11 @@ describe("VoiceAgentHarness (pi-agent-core)", () => {
       secrets: new SafeSecretStore(),
     });
     manager.subscribe((e) => events.push(e));
-    await manager.updateConfig({ enabled: true, textChannelId: "chan-1" });
+    await manager.updateConfig({
+      enabled: true,
+      textChannelId: "chan-1",
+      llm: { provider: "openai-compatible", model: "gpt-4o-mini" },
+    });
 
     const scripted = makeScriptedStreamFn([
       () =>
@@ -129,7 +133,11 @@ describe("VoiceAgentHarness (pi-agent-core)", () => {
     const service = new TabletopAudioService(() => source);
     const sendTextMessage = vi.fn(async () => undefined);
     const manager = new HarnessManager({ secrets: new SafeSecretStore() });
-    await manager.updateConfig({ enabled: true, textChannelId: "chan-1" });
+    await manager.updateConfig({
+      enabled: true,
+      textChannelId: "chan-1",
+      llm: { provider: "openai-compatible", model: "gpt-4o-mini" },
+    });
 
     const harness = new VoiceAgentHarness({
       manager,
@@ -152,7 +160,11 @@ describe("VoiceAgentHarness (pi-agent-core)", () => {
     const source = mockSource();
     const service = new TabletopAudioService(() => source);
     const manager = new HarnessManager({ secrets: new SafeSecretStore() });
-    await manager.updateConfig({ enabled: true, textChannelId: "chan-1" });
+    await manager.updateConfig({
+      enabled: true,
+      textChannelId: "chan-1",
+      llm: { provider: "openai-compatible", model: "gpt-4o-mini" },
+    });
 
     let releaseFirst!: () => void;
     let callCount = 0;
@@ -213,7 +225,7 @@ describe("VoiceAgentHarness (pi-agent-core)", () => {
   });
 });
 
-describe("Pluggable providers (Gemini Live & local Ollama)", () => {
+describe("Pluggable providers (Gemini Live text-mode & local Ollama)", () => {
   let wss: WebSocketServer | undefined;
   let httpServer: http.Server | undefined;
 
@@ -228,7 +240,7 @@ describe("Pluggable providers (Gemini Live & local Ollama)", () => {
     }
   });
 
-  it("executes function calling through the Gemini Live WebSocket provider", async () => {
+  it("executes function calling through the Gemini Live WebSocket provider (text mode)", async () => {
     wss = new WebSocketServer({ port: 0, host: "127.0.0.1" });
     await new Promise<void>((resolve) => wss!.once("listening", resolve));
     const port = (wss.address() as any).port;
@@ -279,9 +291,10 @@ describe("Pluggable providers (Gemini Live & local Ollama)", () => {
       textChannelId: "chan-1",
       llm: {
         provider: "gemini-live",
-        model: "gemini-2.0-flash-exp",
+        model: "gemini-live-1",
         baseUrl: `ws://127.0.0.1:${port}`,
         apiKeyRef: "env:GEMINI_KEY",
+        geminiLive: { audioMode: "text" },
       },
     });
 

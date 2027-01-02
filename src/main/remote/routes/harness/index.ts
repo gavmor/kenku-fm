@@ -2,7 +2,34 @@ import { Static, Type } from "@sinclair/typebox";
 import { FastifyPluginCallback } from "fastify";
 
 import { HarnessManager } from "../../../harness/HarnessManager";
-import { HarnessConfig, HarnessEvent, LlmProviderId } from "../../../../types/harness";
+import {
+  GeminiLiveAudioMode,
+  GeminiLiveThinkingLevel,
+  HarnessConfig,
+  HarnessEvent,
+  LlmProviderId,
+} from "../../../../types/harness";
+
+const GeminiLivePatch = Type.Object({
+  audioMode: Type.Optional(
+    Type.Union([Type.Literal("native-audio"), Type.Literal("text")])
+  ),
+  responseModality: Type.Optional(
+    Type.Union([Type.Literal("AUDIO"), Type.Literal("TEXT")])
+  ),
+  proactiveAudio: Type.Optional(Type.Boolean()),
+  thinkingLevel: Type.Optional(
+    Type.Union([
+      Type.Literal("MINIMAL"),
+      Type.Literal("LOW"),
+      Type.Literal("MEDIUM"),
+      Type.Literal("HIGH"),
+    ])
+  ),
+  contextCompression: Type.Optional(Type.Boolean()),
+  sessionResumption: Type.Optional(Type.Boolean()),
+  apiVersion: Type.Optional(Type.String()),
+});
 
 const HarnessConfigPatch = Type.Object({
   enabled: Type.Optional(Type.Boolean()),
@@ -31,6 +58,7 @@ const HarnessConfigPatch = Type.Object({
       model: Type.Optional(Type.String()),
       baseUrl: Type.Optional(Type.String()),
       apiKeyRef: Type.Optional(Type.String()),
+      geminiLive: Type.Optional(GeminiLivePatch),
     })
   ),
 });
@@ -102,6 +130,63 @@ export const harnessRoutes: (
                 model: body.llm.model ?? current.llm.model,
                 baseUrl: body.llm.baseUrl ?? current.llm.baseUrl,
                 apiKeyRef: body.llm.apiKeyRef ?? current.llm.apiKeyRef,
+                ...(body.llm.geminiLive || current.llm.geminiLive
+                  ? {
+                      geminiLive: {
+                        ...(current.llm.geminiLive ?? {}),
+                        ...(body.llm.geminiLive
+                          ? {
+                              ...(body.llm.geminiLive.audioMode !== undefined
+                                ? {
+                                    audioMode: body.llm.geminiLive
+                                      .audioMode as GeminiLiveAudioMode,
+                                  }
+                                : {}),
+                              ...(body.llm.geminiLive.responseModality !==
+                              undefined
+                                ? {
+                                    responseModality:
+                                      body.llm.geminiLive.responseModality,
+                                  }
+                                : {}),
+                              ...(body.llm.geminiLive.proactiveAudio !==
+                              undefined
+                                ? {
+                                    proactiveAudio:
+                                      body.llm.geminiLive.proactiveAudio,
+                                  }
+                                : {}),
+                              ...(body.llm.geminiLive.thinkingLevel !==
+                              undefined
+                                ? {
+                                    thinkingLevel: body.llm.geminiLive
+                                      .thinkingLevel as GeminiLiveThinkingLevel,
+                                  }
+                                : {}),
+                              ...(body.llm.geminiLive.contextCompression !==
+                              undefined
+                                ? {
+                                    contextCompression:
+                                      body.llm.geminiLive.contextCompression,
+                                  }
+                                : {}),
+                              ...(body.llm.geminiLive.sessionResumption !==
+                              undefined
+                                ? {
+                                    sessionResumption:
+                                      body.llm.geminiLive.sessionResumption,
+                                  }
+                                : {}),
+                              ...(body.llm.geminiLive.apiVersion !== undefined
+                                ? {
+                                    apiVersion: body.llm.geminiLive.apiVersion,
+                                  }
+                                : {}),
+                            }
+                          : {}),
+                      },
+                    }
+                  : {}),
               },
             }
           : {}),

@@ -6,9 +6,17 @@ import { TypedEmitter } from "tiny-typed-emitter";
 import { Utterance } from "../../types/harness";
 import { PCM_SAMPLE_RATE } from "./stt";
 
+export interface VoicePcmChunk {
+  guildId: string;
+  userId: string;
+  /** 48 kHz signed 16-bit little-endian mono PCM frame (~20 ms). */
+  pcm48kMono: Buffer;
+}
+
 export interface VoiceListenerEvents {
   utteranceStart: (userId: string) => void;
   utteranceEnd: (userId: string) => void;
+  pcmChunk: (chunk: VoicePcmChunk) => void;
   utterance: (utterance: Utterance) => void;
   error: (error: Error) => void;
 }
@@ -165,6 +173,11 @@ export class VoiceListener extends TypedEmitter<VoiceListenerEvents> {
     decoder.on("data", (stereoChunk: Buffer) => {
       if (entry.closed) return;
       const mono = stereoToMonoPcm(stereoChunk);
+      this.emit("pcmChunk", {
+        guildId: this.guildId,
+        userId,
+        pcm48kMono: mono,
+      });
       entry.chunks.push(mono);
       entry.totalBytes += mono.length;
       if (entry.totalBytes >= maxBytes) {

@@ -1,7 +1,10 @@
 import type { Api, KnownProvider, Model } from "@mariozechner/pi-ai";
 import type { StreamFn } from "@mariozechner/pi-agent-core";
 
-import { HarnessLlmConfig } from "../../../types/harness";
+import {
+  DEFAULT_GEMINI_LIVE_MODEL,
+  HarnessLlmConfig,
+} from "../../../types/harness";
 import {
   createGeminiLiveStreamFn,
   DEFAULT_GEMINI_LIVE_WS_URL,
@@ -50,7 +53,7 @@ function makeOpenAiCompatibleModel(
  * Supports:
  * - `openai-compatible`: OpenAI, Groq, OpenRouter, vLLM, LM Studio, custom baseUrl
  * - `ollama-local`: local Ollama OpenAI-compatible endpoint (`http://127.0.0.1:11434/v1`)
- * - `gemini-live`: Google Gemini Live (BidiGenerateContent WebSocket)
+ * - `gemini-live`: Google Gemini Live (BidiGenerateContent WebSocket; text-turn fallback)
  * - `pi`: any model in `@mariozechner/pi-ai`'s catalog (`provider/model` or `openai/<model>`)
  */
 export async function resolveLlmProvider(
@@ -58,21 +61,21 @@ export async function resolveLlmProvider(
 ): Promise<ResolvedProvider> {
   const piAi = await loadPiAi();
   ensureBuiltins(piAi);
-  const modelId = config.model?.trim() || "gpt-4o-mini";
+  const modelId = config.model?.trim() || DEFAULT_GEMINI_LIVE_MODEL;
 
   switch (config.provider) {
     case "gemini-live": {
       const model: Model<Api> = {
-        id: modelId || "gemini-2.0-flash-exp",
-        name: modelId || "gemini-2.0-flash-exp",
+        id: config.model?.trim() || DEFAULT_GEMINI_LIVE_MODEL,
+        name: config.model?.trim() || DEFAULT_GEMINI_LIVE_MODEL,
         api: "gemini-live",
         provider: "google",
         baseUrl: config.baseUrl?.trim() || DEFAULT_GEMINI_LIVE_WS_URL,
         reasoning: false,
         input: ["text"],
         cost: ZERO_COST,
-        contextWindow: 128000,
-        maxTokens: 4096,
+        contextWindow: 131072,
+        maxTokens: 65536,
       };
       return {
         model,

@@ -45,6 +45,20 @@ export interface HarnessAudioDucker {
   setVolume(volume: number): Promise<void>;
 }
 
+export interface NativeAudioBridge {
+  isActive(config: HarnessConfig): boolean;
+  onVoiceJoined(guildId: string): Promise<void> | void;
+  onPcmChunk(
+    guildId: string,
+    userId: string,
+    displayName: string,
+    pcm48kMono: Buffer
+  ): void;
+  onSpeechIdle(guildId: string): void;
+  onVoiceLeft(guildId: string): void;
+  onConfigChanged(config: HarnessConfig): Promise<void> | void;
+}
+
 export interface HarnessManagerOptions {
   voiceHost?: HarnessVoiceHost;
   ducker?: HarnessAudioDucker;
@@ -53,6 +67,7 @@ export interface HarnessManagerOptions {
   createListener?: (opts: VoiceListenerOptions) => VoiceListener;
   onTranscript?: (transcript: Transcript) => Promise<void> | void;
   onDisable?: () => void;
+  nativeAudioBridge?: NativeAudioBridge;
 }
 
 interface HarnessManagerEvents {
@@ -64,18 +79,26 @@ export const CONSENT_NOTICE =
 
 /**
  * Coordinates RFC 0001 Stage 4 (voice receive + STT + ducking + consent + event
- * stream) and provides the lifecycle/state hooks consumed by Stage 5's agent.
+ * stream) and provides the lifecycle/state hooks consumed by Stage 5's agent
+ * and native Gemini Live streaming sessions.
  */
 export class HarnessManager extends TypedEmitter<HarnessManagerEvents> {
   private config: HarnessConfig = {
     ...DEFAULT_HARNESS_CONFIG,
     stt: { ...DEFAULT_HARNESS_CONFIG.stt },
-    llm: { ...DEFAULT_HARNESS_CONFIG.llm },
+    llm: {
+      ...DEFAULT_HARNESS_CONFIG.llm,
+      ...(DEFAULT_HARNESS_CONFIG.llm.geminiLive
+        ? { geminiLive: { ...DEFAULT_HARNESS_CONFIG.llm.geminiLive } }
+        : {}),
+    },
   };
   private state: HarnessState = "off";
   private listener?: VoiceListener;
+  private activeGuildId?: string;
   private preDuckVolume?: number;
   private inFlightTranscriptions = 0;
+  private readonly displayNameCache = new Map<string, string>();
 
   private readonly voiceHost?: HarnessVoiceHost;
   private readonly ducker?: HarnessAudioDucker;
@@ -88,6 +111,7 @@ export class HarnessManager extends TypedEmitter<HarnessManagerEvents> {
   private readonly createListener: (opts: VoiceListenerOptions) => VoiceListener;
   private transcriptHandler?: (transcript: Transcript) => Promise<void> | void;
   private disableHandler?: () => void;
+  private nativeAudioBridge?: NativeAudioBridge;
 
   private readonly handleVoiceJoined = (info: {
     connection: VoiceConnection;
@@ -100,8 +124,12 @@ export class HarnessManager extends TypedEmitter<HarnessManagerEvents> {
     }
   };
 
-  private readonly handleVoiceLeft = () => {
+  private readonly handleVoiceLeft = (info: {
+    guildId: string;
+    channelId: string;
+  }) => {
     this.detachListener();
+    this.nativeAudioBridge?.onVoiceLeft(info.guildId);
     this.restoreDucking().catch((): void => undefined);
     this.disableHandler?.();
     this.setState(this.config.enabled ? "idle" : "off");
@@ -119,6 +147,7 @@ export class HarnessManager extends TypedEmitter<HarnessManagerEvents> {
       options.createListener ?? ((opts) => new VoiceListener(opts));
     this.transcriptHandler = options.onTranscript;
     this.disableHandler = options.onDisable;
+    this.nativeAudioBridge = options.nativeAudioBridge;
 
     this.voiceHost?.on("voiceJoined", this.handleVoiceJoined);
     this.voiceHost?.on("voiceLeft", this.handleVoiceLeft);
@@ -140,11 +169,24 @@ export class HarnessManager extends TypedEmitter<HarnessManagerEvents> {
     this.disableHandler = onDisable;
   }
 
+  setNativeAudioBridge(bridge: NativeAudioBridge | undefined): void {
+    this.nativeAudioBridge = bridge;
+  }
+
+  isNativeAudioActive(): boolean {
+    return Boolean(this.nativeAudioBridge?.isActive(this.config));
+  }
+
   getConfig(): HarnessConfig {
     return {
       ...this.config,
       stt: { ...this.config.stt },
-      llm: { ...this.config.llm },
+      llm: {
+        ...this.config.llm,
+        ...(this.config.llm.geminiLive
+          ? { geminiLive: { ...this.config.llm.geminiLive } }
+          : {}),
+      },
     };
   }
 
@@ -175,7 +217,18 @@ export class HarnessManager extends TypedEmitter<HarnessManagerEvents> {
       ...this.config,
       ...patch,
       stt: { ...this.config.stt, ...(patch.stt ?? {}) },
-      llm: { ...this.config.llm, ...(patch.llm ?? {}) },
+      llm: {
+        ...this.config.llm,
+        ...(patch.llm ?? {}),
+        ...(this.config.llm.geminiLive || patch.llm?.geminiLive
+          ? {
+              geminiLive: {
+                ...(this.config.llm.geminiLive ?? {}),
+                ...(patch.llm?.geminiLive ?? {}),
+              },
+            }
+          : {}),
+      },
     };
     if (!Number.isFinite(next.silenceMs) || next.silenceMs < 100) {
       next.silenceMs = DEFAULT_HARNESS_CONFIG.silenceMs;
@@ -196,6 +249,7 @@ export class HarnessManager extends TypedEmitter<HarnessManagerEvents> {
       this.disableHandler?.();
       this.setState("off");
     } else {
+      await this.nativeAudioBridge?.onConfigChanged(next);
       if (!wasEnabled && next.textChannelId && this.voiceHost) {
         this.voiceHost
           .sendTextMessage(next.textChannelId, CONSENT_NOTICE)
@@ -219,9 +273,10 @@ export class HarnessManager extends TypedEmitter<HarnessManagerEvents> {
     return { config: this.getConfig(), state: this.state };
   }
 
-  /** Process an utterance directly (also callable by tests or custom inputs). */
+  /** Process an utterance directly (skipped when native audio streaming handles PCM directly). */
   async handleUtterance(utterance: Utterance): Promise<Transcript | null> {
     if (!this.config.enabled) return null;
+    if (this.isNativeAudioActive()) return null;
 
     this.inFlightTranscriptions++;
     this.setState("transcribing");
@@ -280,26 +335,39 @@ export class HarnessManager extends TypedEmitter<HarnessManagerEvents> {
     botUserId?: string;
   }): void {
     this.detachListener();
+    this.activeGuildId = info.guildId;
     const listener = this.createListener({
       guildId: info.guildId,
       botUserId: info.botUserId,
       silenceMs: this.config.silenceMs,
       maxUtteranceMs: this.config.maxUtteranceMs,
-      resolveDisplayName: (userId) =>
-        this.voiceHost
-          ? this.voiceHost.resolveDisplayName(info.guildId, userId)
-          : userId,
+      resolveDisplayName: (userId) => this.resolveCachedName(info.guildId, userId),
     });
 
-    listener.on("utteranceStart", () => {
+    listener.on("utteranceStart", (userId) => {
+      // Prime display name cache asynchronously for native audio transcript attribution
+      this.resolveCachedName(info.guildId, userId).catch((): void => undefined);
       this.applyDucking().catch((): void => undefined);
+    });
+    listener.on("pcmChunk", ({ guildId, userId, pcm48kMono }) => {
+      if (this.isNativeAudioActive()) {
+        const displayName =
+          this.displayNameCache.get(`${guildId}:${userId}`) ?? userId;
+        this.nativeAudioBridge?.onPcmChunk(guildId, userId, displayName, pcm48kMono);
+      }
     });
     listener.on("utteranceEnd", () => {
       if (listener.activeSpeakers === 0) {
+        if (this.isNativeAudioActive()) {
+          this.nativeAudioBridge?.onSpeechIdle(info.guildId);
+        }
         this.restoreDucking().catch((): void => undefined);
       }
     });
     listener.on("utterance", (utterance) => {
+      if (this.isNativeAudioActive()) {
+        return;
+      }
       this.handleUtterance(utterance).catch((err) => {
         this.emitEvent({
           t: "error",
@@ -315,6 +383,32 @@ export class HarnessManager extends TypedEmitter<HarnessManagerEvents> {
     listener.attach(info.connection);
     this.listener = listener;
     this.setState("listening");
+
+    if (this.isNativeAudioActive()) {
+      Promise.resolve(this.nativeAudioBridge?.onVoiceJoined(info.guildId)).catch(
+        (err) => {
+          this.emitEvent({
+            t: "error",
+            where: "llm",
+            message: err instanceof Error ? err.message : String(err),
+          });
+        }
+      );
+    }
+  }
+
+  private async resolveCachedName(
+    guildId: string,
+    userId: string
+  ): Promise<string> {
+    const key = `${guildId}:${userId}`;
+    const cached = this.displayNameCache.get(key);
+    if (cached) return cached;
+    const name = this.voiceHost
+      ? await this.voiceHost.resolveDisplayName(guildId, userId)
+      : userId;
+    this.displayNameCache.set(key, name);
+    return name;
   }
 
   private detachListener(): void {
@@ -323,6 +417,7 @@ export class HarnessManager extends TypedEmitter<HarnessManagerEvents> {
       this.listener.removeAllListeners();
       this.listener = undefined;
     }
+    this.activeGuildId = undefined;
   }
 
   private async applyDucking(): Promise<void> {

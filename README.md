@@ -141,6 +141,14 @@ Example MCP client configuration:
 - **Headless autostart:** Set `KENKU_FM_REMOTE_AUTOSTART=1` (with optional `KENKU_FM_REMOTE_ADDRESS` / `KENKU_FM_REMOTE_PORT`) to start the remote API and MCP server automatically on launch.
 - **End-to-end demo:** See [`docs/demo-run.md`](./docs/demo-run.md) for a verified headless run (screenshots + transcript) switching tracks across REST and MCP, or run `node scripts/demo/e2e-demo.mjs` against a Kenku FM instance started with `KENKU_FM_REMOTE_AUTOSTART=1 KENKU_FM_ALLOW_LOCALHOST_URL=1`.
 
+### Voice DJ Harness (Gemini Live, OpenAI-Compatible, & Local Ollama)
+
+Kenku FM's single Discord bot can optionally listen (`selfDeaf: false` only when enabled, using `@discordjs/voice` + `@snazzah/davey` DAVE decryption) and drive playback automatically over the same shared tool allowlist (`tabletop_search`, `play_track`, `play_url`, `stop`, `set_volume`, `now_playing`, plus agent-only `reply`):
+
+- **Gemini Live Native Audio (default, recommended):** Built on the official `@google/genai` SDK (`ai.live.connect`, default model `gemini-live-1`; also supports `gemini-4-live` and `gemini-2.5-flash-native-audio-preview-12-2025`). Streams 48 kHz Discord voice downsampled in real time to 16 kHz s16le mono PCM directly into a persistent Gemini Live WebSocket session — **no external Whisper STT server required**. Includes `proactiveAudio` (ignores casual table chatter), live `inputAudioTranscription`, `contextWindowCompression` (`slidingWindow` for multi-hour tabletop sessions), automatic `sessionResumption` across `goAway` rotations, `toolCallCancellation` on barge-in, and optional `thinkingLevel` (`MINIMAL`/`LOW`/`MEDIUM`/`HIGH`). Provide `GEMINI_API_KEY` or store the key via OS `safeStorage` in **Settings → Voice Harness**.
+- **STT + `pi-agent-core` providers:** Alternatively switch to `openai-compatible`, `ollama-local` (one-click local Ollama + local Whisper preset with zero API keys), `pi` catalog, or `gemini-live` with `audioMode: "text"` to pair any OpenAI-compatible `/v1/audio/transcriptions` endpoint with a per-guild `pi-agent-core` agent.
+- **Control & Event Stream:** `GET /v1/harness`, `PUT /v1/harness`, and SSE `GET /v1/harness/events` (state, transcript, tool, and error events). Audio is processed in memory and never written to disk; enabling the harness posts a consent notice to the configured Discord text channel with `allowedMentions: { parse: [] }`.
+
 ## Protected Media
 
 As we act as a web browser in order to play protected media we need to support Google's Widevine [Content Decryption Module (CDM)](https://www.widevine.com/). To do this Kenku FM uses the [Electron for Content Security](https://github.com/castlabs/electron-releases) version of Electron provided by Castlabs.
