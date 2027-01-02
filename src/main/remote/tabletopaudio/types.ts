@@ -44,6 +44,7 @@ export interface TabletopAudioState {
 export interface TabletopAudioSource {
   listTracks(): Promise<TabletopAudioTrack[]> | TabletopAudioTrack[];
   playTrack(idOrName: string): Promise<TabletopAudioTrack | void> | TabletopAudioTrack | void;
+  playUrl?(url: string, title?: string): Promise<TabletopAudioTrack | void> | TabletopAudioTrack | void;
   stop(): Promise<void> | void;
   setVolume(volume: number): Promise<void> | void;
   getState?(): Promise<TabletopAudioState> | TabletopAudioState;
@@ -55,6 +56,8 @@ export class TrackNotFoundError extends Error {
   code = "TRACK_NOT_FOUND";
   constructor(query: string) {
     super(`Track not found: ${query}`);
+    // tsconfig has no explicit target (ES5); restore prototype chain for instanceof
+    Object.setPrototypeOf(this, new.target.prototype);
     this.name = "TrackNotFoundError";
   }
 }
@@ -67,6 +70,8 @@ export class ApiError extends Error {
     message: string
   ) {
     super(message);
+    // tsconfig has no explicit target (ES5); restore prototype chain for instanceof & methods
+    Object.setPrototypeOf(this, new.target.prototype);
     this.name = "ApiError";
   }
 
@@ -83,6 +88,10 @@ export const notFound = (message: string) =>
   new ApiError(404, "Not Found", message);
 export const badRequest = (message: string) =>
   new ApiError(400, "Bad Request", message);
+export const forbidden = (message: string) =>
+  new ApiError(403, "Forbidden", message);
+export const conflict = (message: string) =>
+  new ApiError(409, "Conflict", message);
 export const unavailable = (message: string) =>
   new ApiError(503, "Service Unavailable", message);
 export const badGateway = (message: string) =>

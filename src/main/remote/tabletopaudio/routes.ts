@@ -63,6 +63,12 @@ const PlayRequest = Type.Object({
 });
 type PlayRequestType = Static<typeof PlayRequest>;
 
+const PlayUrlRequest = Type.Object({
+  url: Type.String({ minLength: 1 }),
+  title: Type.Optional(Type.String()),
+});
+type PlayUrlRequestType = Static<typeof PlayUrlRequest>;
+
 const VolumeBody = Type.Object({
   volume: Type.Number({ minimum: 0, maximum: 1 }),
 });
@@ -72,6 +78,26 @@ function fail(reply: FastifyReply, err: unknown) {
   const apiError = toApiError(err);
   reply.status(apiError.statusCode).send(apiError.toReply());
 }
+
+export const playUrlRoute: (
+  service: TabletopAudioService
+) => FastifyPluginCallback = (service) => (fastify, _, done) => {
+  fastify.put<{
+    Body: PlayUrlRequestType;
+    Reply: Static<typeof State> | ReplyError;
+  }>(
+    "/",
+    { schema: { body: PlayUrlRequest, response: { 200: State } } },
+    async (request, reply) => {
+      try {
+        reply.status(200).send(await service.playUrl(request.body));
+      } catch (err) {
+        fail(reply, err);
+      }
+    }
+  );
+  done();
+};
 
 export const tabletopAudioRoutes: (
   service: TabletopAudioService
@@ -106,6 +132,21 @@ export const tabletopAudioRoutes: (
     async (request, reply) => {
       try {
         reply.status(200).send(await service.play(request.body));
+      } catch (err) {
+        fail(reply, err);
+      }
+    }
+  );
+
+  fastify.post<{
+    Body: PlayUrlRequestType;
+    Reply: Static<typeof State> | ReplyError;
+  }>(
+    "/play-url",
+    { schema: { body: PlayUrlRequest, response: { 200: State } } },
+    async (request, reply) => {
+      try {
+        reply.status(200).send(await service.playUrl(request.body));
       } catch (err) {
         fail(reply, err);
       }

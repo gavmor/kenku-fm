@@ -1,3 +1,4 @@
+import { createHash } from "crypto";
 import { findPlayerScriptUrl, parseSongList } from "./catalog";
 import {
   CatalogFetchError,
@@ -9,6 +10,7 @@ import { resolveTrack, searchTracks } from "./resolve";
 import {
   PlaybackSink,
   SITE_URL,
+  STREAM_HOST,
   TabletopCatalog,
   TabletopTrack,
 } from "./types";
@@ -19,6 +21,11 @@ const RETRY_AFTER_FAILURE_MS = 60 * 1000;
 export const DEFAULT_USER_AGENT =
   "KenkuFM-TabletopAudio/1.0 (+https://github.com/gavmor/kenku-fm; personal, non-commercial playback; single catalog fetch per day)";
 
+export interface PlayedUrlTrack {
+  id: string;
+  name: string;
+  url: string;
+}
 
 export type FetchLike = (
   url: string,
@@ -40,6 +47,11 @@ export interface TabletopAudioOptions {
    * refuses up front instead of failing silently in the player with a 403.
    */
   streamRefererPermitted: boolean;
+  /**
+   * Allow http://127.0.0.1 and http://localhost URLs in playUrl (for local
+   * testing / demos without weakening production https-only policy).
+   */
+  allowLocalhostHttp?: boolean;
   fetch?: FetchLike;
   now?: () => number;
   ttlMs?: number;
@@ -59,6 +71,7 @@ export interface ListTracksOptions {
 export class TabletopAudio {
   private readonly sink: PlaybackSink;
   private readonly streamRefererPermitted: boolean;
+  private readonly allowLocalhostHttp: boolean;
   private readonly fetchImpl: FetchLike;
   private readonly now: () => number;
   private readonly ttlMs: number;
@@ -73,6 +86,7 @@ export class TabletopAudio {
   constructor(options: TabletopAudioOptions) {
     this.sink = options.sink;
     this.streamRefererPermitted = options.streamRefererPermitted;
+    this.allowLocalhostHttp = options.allowLocalhostHttp === true;
     this.fetchImpl = options.fetch ?? (globalThis.fetch as unknown as FetchLike);
     this.now = options.now ?? Date.now;
     this.ttlMs = options.ttlMs ?? DEFAULT_TTL_MS;
@@ -115,6 +129,47 @@ export class TabletopAudio {
       url: track.url,
     });
     return track;
+  }
+
+  /**
+   * Stream an arbitrary audio URL through the Kenku FM player (Howler).
+   * Restricted to https: by default (RFC 0001 §7 rule 5); TabletopAudio stream
+   * URLs still enforce the same hot-link opt-in guard as `playTrack`.
+   */
+  async playUrl(rawUrl: string, title?: string): Promise<PlayedUrlTrack> {
+    if (typeof rawUrl !== "string" || rawUrl.trim() === "") {
+      throw new InvalidArgumentError("A non-empty audio URL is required");
+    }
+    let parsed: URL;
+    try {
+      parsed = new URL(rawUrl.trim());
+    } catch {
+      throw new InvalidArgumentError(`Invalid URL: ${rawUrl}`);
+    }
+    const isLocalhostHttp =
+      this.allowLocalhostHttp &&
+      parsed.protocol === "http:" &&
+      (parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost");
+    if (parsed.protocol !== "https:" && !isLocalhostHttp) {
+      throw new InvalidArgumentError("Only https:// audio URLs are permitted");
+    }
+    if (parsed.hostname === STREAM_HOST && !this.streamRefererPermitted) {
+      throw new StreamNotPermittedError(
+        `Streaming from ${STREAM_HOST} needs the tabletopaudio.com Referer, which works around the site's hot-link protection. ` +
+          `Get the site owner's permission (gm@tabletopaudio.com), then set ${REFERER_PERMISSION_ENV}=1.`
+      );
+    }
+
+    const normalizedUrl = parsed.toString();
+    const digest = createHash("sha1").update(normalizedUrl).digest("hex").slice(0, 12);
+    const id = `url:${digest}`;
+    const fallbackName =
+      decodeURIComponent(parsed.pathname.split("/").filter(Boolean).pop() || "") ||
+      parsed.hostname;
+    const name = title?.trim() || fallbackName;
+
+    await this.sink.play({ id, title: name, url: normalizedUrl });
+    return { id, name, url: normalizedUrl };
   }
 
   async stop(): Promise<void> {
